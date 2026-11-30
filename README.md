@@ -8,13 +8,15 @@ As more code is written with AI help, it gets easier to submit changes you can't
 
 | Skill | Status | What it does |
 | --- | --- | --- |
-| [`quiz-me`](skills/quiz-me/) | Available | Quizzes the developer on the current branch's changes, grades the answers, and saves the record. |
+| [`quiz-me`](skills/quiz-me/) | Available | Quizzes the developer on the current branch's changes or an open PR, grades the answers, and saves the record. |
 
 ### quiz-me
 
 Run `/quiz-me` from a feature branch with committed changes. It only runs when "/quiz-me" is typed.
 
-It asks about the change on the current branch:
+To quiz yourself on a PR you're reviewing, run `/quiz-me <PR number>` from a clone of the repo. It can be on any branch, and your branch and files aren't touched. The PR must be open.
+
+It asks about the change:
 
 1. **What** does the change do?
 2. **Why** was it designed this way?
@@ -26,8 +28,8 @@ The first three each get a follow-up specific to the change. Questions focus on 
 
 - **Answer protection:** a subagent writes the questions and answer key to `~/.readback/answer_keys/`, outside the repo. The agent asking the questions never sees the key or the code. Hint requests are declined and noted in the record.
 - **Grading:** a separate subagent grades each answer 0–3 on its main points, not on exact names or values, and adds a line or two on what was missed.
-- **Output:** `comp_checks/comp_check_<branch>.md`, in a folder the skill makes git ignore.
-- **Feedback (optional):** at the end, you can rate the quiz in one line or reply "n" to skip. Replying sends your ratings: they're saved to `comp_checks/feedback/<branch>.txt`, and the agent sends that file to the maintainers' Google Form with `curl`. The file holds your ratings and notes plus the skill version, model, change size, question count, score and number of hints. It never contains code, file paths, branch names, questions or answers. Reply "n" and nothing is sent.
+- **Output:** `comp_checks/comp_check_<branch>.md` (`comp_check_pr-<number>.md` for a PR), in a folder the skill makes git ignore.
+- **Feedback (optional):** at the end, you can rate the quiz in one line or reply "n" to skip. Replying sends your ratings: they're saved to `comp_checks/feedback/<branch>.txt` (`pr-<number>.txt` for a PR), and the agent sends that file to the maintainers' Google Form with `curl`. The file holds your ratings and notes plus the skill version, model, change size, question count, score and number of hints. It never contains code, file paths, branch names, questions or answers. Reply "n" and nothing is sent.
 
 #### Setup (Claude Code)
 
