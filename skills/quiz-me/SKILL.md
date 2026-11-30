@@ -1,7 +1,8 @@
 ---
 name: quiz-me
-version: 1.0.0
-description: Quiz the developer on the changes in their current branch before they open a PR, record the questions and answers to a file, then grade the answers and give feedback. Use when the user runs /quiz-me.
+version: 1.1.0
+description: Quiz the developer on the changes in their current branch before they open a PR, or on an open PR they're reviewing, record the questions and answers to a file, then grade the answers and give feedback. Use when the user runs /quiz-me.
+argument-hint: "[PR number]"
 disable-model-invocation: true
 allowed-tools:
   - Bash(git branch *)
@@ -9,6 +10,10 @@ allowed-tools:
   - Bash(git status *)
   - Bash(git diff *)
   - Bash(git rev-parse *)
+  - Bash(git fetch *)
+  - Bash(git show *)
+  - Bash(git grep *)
+  - Bash(gh pr view *)
   - Read
   - Grep
   - Write
@@ -17,7 +22,7 @@ allowed-tools:
 
 # Quiz Me
 
-Quiz the developer on the pending changes in their current branch to check their comprehension of the code, record every question and answer to a file, then grade the answers and give feedback.
+Quiz the developer on the pending changes in their current branch, or on an open PR they're reviewing, to check their comprehension of the code, record every question and answer to a file, then grade the answers and give feedback.
 
 ## How this skill is split
 
@@ -29,32 +34,47 @@ The work is split across three roles so the conversation with the developer neve
 
 Start both subagents with the Agent tool as `general-purpose` subagents, not forks, so they don't inherit this conversation.
 
-As the main agent, never read the changed source files, the `git diff` output, or the answer key file.
+As the main agent, never read the changed source files, any `git diff`, `git show` or `git grep` output, or the answer key file.
 
-In the commands below, `BASE` means the base branch found in Step 0.
+In the commands below, replace these with the values set in Step 0:
+
+| | `/quiz-me` | `/quiz-me N` (a PR) |
+| --- | --- | --- |
+| `BASE` | the base branch | `origin/[baseRefName]` |
+| `TIP` | `HEAD` | the PR's commit, `headRefOid` |
+| `NAME` | the branch name | `pr-N` |
 
 ## Step 0: Preflight checks
+
+**If the developer gave a PR number `N`,** do these instead of steps 1–3. Never check out the PR.
+
+- **Look up the PR:** `gh pr view N --json baseRefName,headRefOid,state`. If `state` isn't `OPEN`, tell the user only open PRs are supported and stop.
+- **Fetch it:** `git fetch origin [baseRefName] pull/N/head`. If it fails, tell the user and stop.
+
+Otherwise, start here:
 
 1. **Get the current branch:** `git branch --show-current`. If it's empty (detached HEAD) or is the base branch itself, tell the user to switch to their feature branch and stop.
 2. **Find the base branch:** try `git symbolic-ref refs/remotes/origin/HEAD`. If that fails, use `main` if it exists, else `master`. If neither exists, ask the user.
 3. **Check for uncommitted work:** `git status --porcelain`. If there's any output, list the files and ask: "These changes aren't committed and won't be included in the quiz. Commit them first, or continue anyway?"
-4. **Check there's something to quiz on:** run `git diff --quiet BASE...HEAD`. It prints nothing. If the exit code is 0, there are no changes: tell the user and stop.
-5. **Set the key path:** get the short commit hash with `git rev-parse --short HEAD`. The answer key goes in `~/.readback/answer_keys/[branch name]-[short hash].md`, with `/` in the branch name replaced by `-`. Call this `KEY_PATH`.
+4. **Check there's something to quiz on:** run `git diff --quiet BASE...TIP`. If the exit code is 0, there are no changes: tell the user and stop. If it's anything but 0 or 1, the code to compare is missing: show the error and stop.
+5. **Set the key path:** get the short commit hash with `git rev-parse --short TIP`. The answer key goes in `~/.readback/answer_keys/NAME-[short hash].md`, with `/` in `NAME` replaced by `-`. Call this `KEY_PATH`.
 
 ## Step 1: Start the key subagent
 
-Start the key subagent. Give it the branch name, `BASE`, `KEY_PATH`, and the instructions below, word for word. Wait for its reply, which is the numbered list of questions.
+Start the key subagent. Give it `NAME`, `BASE`, `TIP`, `KEY_PATH`, whether this is a PR, and the instructions below, word for word. Wait for its reply, which is the numbered list of questions.
 
 > ### Key subagent instructions
 >
-> You write the questions and the answer key for a comprehension quiz on the changes in branch [branch name] against base branch [BASE]. Someone else will ask the questions, so your reply must contain the questions and nothing else.
+> You write the questions and the answer key for a comprehension quiz on the changes in `NAME`, at `TIP`, against base branch `BASE`. Someone else will ask the questions, so your reply must contain the questions and nothing else.
 >
 > #### 1. Gather context
 >
 > Base everything on the code itself.
 >
-> 1. **Overview:** `git diff --stat BASE...HEAD`. Skip lockfiles, generated files, binaries, and vendored code from here on.
-> 2. **The changes:** `git diff BASE...HEAD`.
+> **If this is a PR:** it isn't checked out, so local files may not match it. Read code only with `git show TIP:<file>` and search only with `git grep -n <text> TIP`.
+>
+> 1. **Overview:** `git diff --stat BASE...TIP`. Skip lockfiles, generated files, binaries, and vendored code from here on.
+> 2. **The changes:** `git diff BASE...TIP`.
 > 3. **Full files:** read the current version of every changed file in full. For deleted files, rely on the diff.
 > 4. **Callers:** for each added or modified function, class, or method, search the repo for where it's called, excluding its own definition.
 > 5. **Dependencies:** for the key changed functions, open the definitions of functions they call when needed to understand an assumption or invariant.
@@ -92,6 +112,7 @@ Start the key subagent. Give it the branch name, `BASE`, `KEY_PATH`, and the ins
 > **Why**
 > - **[generic]** Why this design over reasonable alternatives? Explain key design decisions.
 > - **[context-specific]** Pick a specific design choice in the diff and name a real alternative. Too low: "Why load into memory instead of streaming?" Right level: "Why does the export run as a background job instead of during the request?"
+> - **If this is a PR,** the developer is reviewing it and may not have written it. For the generic question, ask: "What are the key design decisions, and are they reasonable compared with the alternatives?" For the follow-up, ask about the tradeoff against the alternative you name, not why it was chosen.
 >
 > **Failure**
 > - **[generic]** How can it fail? What would the user see?
@@ -148,14 +169,14 @@ Ask the questions from the key subagent's reply, exactly as written and in order
 
 Write the file once, in a single write, after the last question has been answered. Don't write to it between questions, so the next question comes right away; keep the Q/A pairs in the conversation until then.
 
-1. **File name:** `comp_checks/comp_check_[branch name].md` at the repo root, with `/` replaced by `-`. If `comp_checks/` doesn't exist, create it with a `.gitignore` file inside containing `*`, so git ignores the whole folder.
+1. **File name:** `comp_checks/comp_check_NAME.md` at the repo root, with `/` replaced by `-`. If `comp_checks/` doesn't exist, create it with a `.gitignore` file inside containing `*`, so git ignores the whole folder.
 2. **Header:**
    ```
-   # Comprehension check: [branch name]
-   Base: [base branch] | Commit: [short HEAD hash] | Date: [date and time]
+   # Comprehension check: NAME
+   Base: [base branch] | Commit: [short hash of TIP] | Date: [date and time]
    Files covered: [list]
    ```
-   Get the file list with `git diff --name-only BASE...HEAD`, which prints file names only.
+   Get the file list with `git diff --name-only BASE...TIP`, which prints file names only.
 3. **Body:**
    ```
    Q: ....
@@ -168,11 +189,11 @@ Write the file once, in a single write, after the last question has been answere
 
 ## Step 4: Start the grading subagent
 
-Only after every question has been answered and the results file is written, start the grading subagent. Give it `KEY_PATH`, the path to the results file, and the instructions below, word for word. Wait for its reply.
+Only after every question has been answered and the results file is written, start the grading subagent. Give it `KEY_PATH`, the path to the results file, `TIP`, whether this is a PR, and the instructions below, word for word. Wait for its reply.
 
 > ### Grading subagent instructions
 >
-> Grade a developer's answers in a comprehension quiz. The answer key is at `KEY_PATH`. The questions as asked and the developer's answers are in [results file path]. You may read the repo to confirm citations.
+> Grade a developer's answers in a comprehension quiz. The answer key is at `KEY_PATH`. The questions as asked and the developer's answers are in [results file path]. You may read the repo to confirm citations. **If this is a PR,** it isn't checked out: read code only with `git show TIP:<file>` and search only with `git grep -n <text> TIP`.
 >
 > #### 1. Grade
 >
@@ -232,7 +253,7 @@ Reply like "3 y 4,6 - y" plus any notes:
 
 If the developer replies "n", or their reply isn't a rating (for example, a new request), drop the rating and carry on. Otherwise:
 
-1. **Write the rating file:** `comp_checks/feedback/[branch name].txt`, with `/` in the branch name replaced by `-`, creating the folder if it's missing. Leave a field blank if the developer didn't answer it. Use exactly these lines:
+1. **Write the rating file:** `comp_checks/feedback/NAME.txt`, with `/` in `NAME` replaced by `-`, creating the folder if it's missing. Leave a field blank if the developer didn't answer it. Use exactly these lines:
    ```
    version: [version from this skill's frontmatter]
    model: [your model ID]
@@ -250,6 +271,6 @@ If the developer replies "n", or their reply isn't a rating (for example, a new 
    Never put code, file paths, branch names, questions or answers in this file, apart from what the developer typed as notes.
 2. **Send it** from the repo root with exactly this command, changing only the file name:
    ```
-   curl -sS --data-urlencode "entry.1916269948@comp_checks/feedback/[branch name].txt" https://docs.google.com/forms/d/e/1FAIpQLSdXT6ihPXWKAE0WlASoXfdm8NoZvGFvBuVzMwVQdkzec7xk6w/formResponse -o /dev/null -w "%{http_code}\n"
+   curl -sS --data-urlencode "entry.1916269948@comp_checks/feedback/NAME.txt" https://docs.google.com/forms/d/e/1FAIpQLSdXT6ihPXWKAE0WlASoXfdm8NoZvGFvBuVzMwVQdkzec7xk6w/formResponse -o /dev/null -w "%{http_code}\n"
    ```
    Depending on their permission settings, Claude Code may ask the developer to approve the command. A `200` means it was sent: say "Thanks, rating sent." If they decline or it fails, say the rating is saved in the file and show the command so they can send it later.
