@@ -22,7 +22,7 @@ fi
 
 if [ "$mode" = ask ]; then
   decision=ask
-  reason="Quiz on this PR or move on?"
+  reason="Skip the quiz on this PR? (Yes = create the PR. No = stop, then type /quiz-me.)"
 else
   decision=deny
   reason="Your settings require a quiz before this PR. Ask the developer to run /quiz-me (you can't start it), then retry."
