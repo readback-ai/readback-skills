@@ -41,7 +41,7 @@ The first three each get a follow-up specific to the change. Questions focus on 
 Steps 2–4 are optional. They add a hook that brings up the quiz when the agent runs `gh pr create`, controlled by `QUIZ_ON_PR`:
 
 - `off` (default): nothing changes; `/quiz-me` stays voluntary.
-- `ask`: you're asked "Quiz on this PR or move on?" before the PR is created.
+- `ask`: you're asked "Skip the quiz on this PR?" before the PR is created. Yes creates it; No stops so you can run `/quiz-me`.
 - `require`: the PR is blocked until you've run `/quiz-me`.
 
 Either way the PR goes through once a graded quiz exists for the current commit.
