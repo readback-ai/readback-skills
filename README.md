@@ -12,7 +12,7 @@ As more code is written with AI help, it gets easier to submit changes you can't
 
 ### quiz-me
 
-Run `/quiz-me` from a feature branch with committed changes. It only runs when "/quiz-me" is typed.
+Run `/quiz-me` (`$quiz-me` in Codex) from a feature branch with committed changes. It only runs when you ask for it by name.
 
 To quiz yourself on a PR you're reviewing, run `/quiz-me <PR number>` from a clone of the repo. It can be on any branch, and your branch and files aren't touched. The PR must be open.
 
@@ -29,16 +29,29 @@ The first three each get a follow-up specific to the change. Questions focus on 
 - **Answer protection:** a subagent writes the questions and answer key to `~/.readback/answer_keys/`, outside the repo. The agent asking the questions never sees the key or the code. Hint requests are declined and noted in the record.
 - **Grading:** a separate subagent grades each answer 0–3 on its main points, not on exact names or values, and adds a line or two on what was missed.
 - **Output:** `comp_checks/comp_check_<branch>.md` (`comp_check_pr-<number>.md` for a PR), in a folder the skill makes git ignore.
-- **Feedback (optional):** at the end, you can rate the quiz in one line or reply "n" to skip. Replying sends your ratings: they're saved to `comp_checks/feedback/<branch>.txt` (`pr-<number>.txt` for a PR), and the agent sends that file to the maintainers' Google Form with `curl`. The file holds your ratings and notes plus the skill version, model, change size, question count, score and number of hints. It never contains code, file paths, branch names, questions or answers. Reply "n" and nothing is sent.
+- **Feedback (optional):** at the end, you can rate the quiz in one line or reply "n" to skip. Replying sends your ratings: they're saved to `comp_checks/feedback/<branch>.txt` (`pr-<number>.txt` for a PR), and the agent sends that file to the maintainers' Google Form with `curl`. The file holds your ratings and notes plus the skill version, coding agent, model, change size, question count, score and number of hints. It never contains code, file paths, branch names, questions or answers. Reply "n" and nothing is sent.
 
-#### Setup (Claude Code)
+#### Setup
 
-1. Copy or symlink the skill directory into your user `~/.claude/skills/` or your project's `.claude/skills/`. The hook script, `quiz-gate.sh`, comes with it.
-   ```sh
-   ln -s "$(pwd)/skills/quiz-me" ~/.claude/skills/quiz-me
-   ```
+Copy or symlink the `skills/quiz-me` directory into your agent's skills folder, for you (`~/`) or for one project:
 
-Steps 2–4 are optional. They add a hook that brings up the quiz when the agent runs `gh pr create`, controlled by `QUIZ_ON_PR`:
+| Agent | Put the skill in | Run it with |
+| --- | --- | --- |
+| Claude Code | `~/.claude/skills/` or `.claude/skills/` | `/quiz-me`, `/quiz-me 12` |
+| Codex | `~/.agents/skills/` or `.agents/skills/` | `$quiz-me`, `$quiz-me 12` |
+| Cursor | Either of the above, not both | `/quiz-me`, `/quiz-me 12` |
+| Others that support skills and subagents | Their skills folder | However they run skills |
+
+For example, for Claude Code:
+
+```sh
+mkdir -p ~/.claude/skills
+ln -s "$(pwd)/skills/quiz-me" ~/.claude/skills/quiz-me
+```
+
+#### Hook (optional, Claude Code only)
+
+The hook script, `quiz-gate.sh`, comes with the skill. The steps below add a hook that brings up the quiz when the agent runs `gh pr create`, controlled by `QUIZ_ON_PR`:
 
 - `off` (default): nothing changes; `/quiz-me` stays voluntary.
 - `ask`: you're asked "Skip the quiz on this PR?" before the PR is created. Yes creates it; No stops so you can run `/quiz-me`.
@@ -46,11 +59,11 @@ Steps 2–4 are optional. They add a hook that brings up the quiz when the agent
 
 Either way the PR goes through once a graded quiz exists for the current commit.
 
-2. (Optional) Pick a settings file from the table below and open it, creating it if it doesn't exist:
+1. Pick a settings file from the table below and open it, creating it if it doesn't exist:
    - In VS Code: press `Ctrl+P` and paste the file's path, such as `~/.claude/settings.json`.
    - From a terminal: run `code ~/.claude/settings.json`.
-3. (Optional) Add the snippet below. If the file already has `env` or `hooks`, merge these in rather than replacing them.
-4. (Optional) Start a new Claude Code session.
+2. Add the snippet below. If the file already has `env` or `hooks`, merge these in rather than replacing them.
+3. Start a new Claude Code session.
 
 | File | Applies to | Shared through git? |
 | --- | --- | --- |
@@ -89,8 +102,9 @@ If you installed the skill into the project's `.claude/skills/` instead, use `ba
 ```
 skills/
   <skill-name>/
-    SKILL.md     # the skill prompt
-    README.md    # usage notes
+    SKILL.md              # the skill prompt
+    README.md             # usage notes
+    agents/openai.yaml    # Codex settings
 ```
 
 

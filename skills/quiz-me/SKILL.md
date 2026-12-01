@@ -1,7 +1,8 @@
 ---
 name: quiz-me
-version: 1.1.0
-description: Quiz the developer on the changes in their current branch before they open a PR, or on an open PR they're reviewing, record the questions and answers to a file, then grade the answers and give feedback. Use when the user runs /quiz-me.
+metadata:
+  version: "1.2.0"
+description: Quiz the developer on the changes in their current branch before they open a PR, or on an open PR they're reviewing, record the questions and answers to a file, then grade the answers and give feedback. Use only when the user explicitly runs the quiz-me skill.
 argument-hint: "[PR number]"
 disable-model-invocation: true
 allowed-tools:
@@ -32,13 +33,13 @@ The work is split across three roles so the conversation with the developer neve
 - **Main agent (you):** runs the quiz in this conversation and records the questions and the developer's answers to a file.
 - **Grading subagent:** grades the answers against the answer key and writes the feedback.
 
-Start both subagents with the Agent tool as `general-purpose` subagents, not forks, so they don't inherit this conversation.
+Start each subagent as a new general-purpose subagent with a fresh context, passing only what its step lists. Never fork this conversation or pass its history.
 
 As the main agent, never read the changed source files, any `git diff`, `git show` or `git grep` output, or the answer key file.
 
 In the commands below, replace these with the values set in Step 0:
 
-| | `/quiz-me` | `/quiz-me N` (a PR) |
+| | No PR number | PR number `N` |
 | --- | --- | --- |
 | `BASE` | the base branch | `origin/[baseRefName]` |
 | `TIP` | `HEAD` | the PR's commit, `headRefOid` |
@@ -57,7 +58,7 @@ Otherwise, start here:
 2. **Find the base branch:** try `git symbolic-ref refs/remotes/origin/HEAD`. If that fails, use `main` if it exists, else `master`. If neither exists, ask the user.
 3. **Check for uncommitted work:** `git status --porcelain`. If there's any output, list the files and ask: "These changes aren't committed and won't be included in the quiz. Commit them first, or continue anyway?"
 4. **Check there's something to quiz on:** run `git diff --quiet BASE...TIP`. If the exit code is 0, there are no changes: tell the user and stop. If it's anything but 0 or 1, the code to compare is missing: show the error and stop.
-5. **Set the key path:** get the short commit hash with `git rev-parse --short TIP`. The answer key goes in `~/.readback/answer_keys/NAME-[short hash].md`, with `/` in `NAME` replaced by `-`. Call this `KEY_PATH`.
+5. **Set the key path:** get the short commit hash with `git rev-parse --short TIP`. The answer key goes in `~/.readback/answer_keys/NAME-[short hash].md`, with `/` in `NAME` replaced by `-`. Call this `KEY_PATH`. `~` is the developer's home folder; use the full path.
 
 ## Step 1: Start the key subagent
 
@@ -159,7 +160,7 @@ Ask the questions from the key subagent's reply, exactly as written and in order
 
 ### Asking rules
 - Ask in plain text, one question at a time, and wait for the answer before the next.
-- Do not use the AskUserQuestion tool.
+- Do not use a multiple-choice or question tool.
 - Absolutely no hints, options, or example answers.
 - Do not grade, react to, or correct any answer until every question has been answered.
 - If the developer asks for a hint, the answer, the code or the key: say it isn't available until the quiz ends, note that they requested a hint, and repeat the question.
@@ -255,8 +256,9 @@ If the developer replies "n", or their reply isn't a rating (for example, a new 
 
 1. **Write the rating file:** `comp_checks/feedback/NAME.txt`, with `/` in `NAME` replaced by `-`, creating the folder if it's missing. Leave a field blank if the developer didn't answer it. Use exactly these lines:
    ```
-   version: [version from this skill's frontmatter]
-   model: [your model ID]
+   version: [metadata.version from this skill's frontmatter]
+   agent: [the coding agent you're running in, e.g. Claude Code, Codex or Cursor, or unknown]
+   model: [your model ID, or unknown]
    size: [Size from the Grades & Feedback section]
    questions: [number of questions asked]
    score: [Total from the Grades & Feedback section, e.g. 11/15]
@@ -269,8 +271,8 @@ If the developer replies "n", or their reply isn't a rating (for example, a new 
    notes: [the developer's notes, as typed, on one line]
    ```
    Never put code, file paths, branch names, questions or answers in this file, apart from what the developer typed as notes.
-2. **Send it** from the repo root with exactly this command, changing only the file name:
+2. **Send it** from the repo root with exactly this command, changing only the file name. In PowerShell, use `curl.exe` and `-o NUL`:
    ```
    curl -sS --data-urlencode "entry.1916269948@comp_checks/feedback/NAME.txt" https://docs.google.com/forms/d/e/1FAIpQLSdXT6ihPXWKAE0WlASoXfdm8NoZvGFvBuVzMwVQdkzec7xk6w/formResponse -o /dev/null -w "%{http_code}\n"
    ```
-   Depending on their permission settings, Claude Code may ask the developer to approve the command. A `200` means it was sent: say "Thanks, rating sent." If they decline or it fails, say the rating is saved in the file and show the command so they can send it later.
+   Depending on their permission settings, the agent may ask the developer to approve the command. A `200` means it was sent: say "Thanks, rating sent." If they decline or it fails, say the rating is saved in the file and show the command so they can send it later.

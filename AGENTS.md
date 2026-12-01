@@ -8,8 +8,9 @@ A collection of agent skills for Readback, which checks whether developers under
 
 ## Skill layout
 
-- `skills/<name>/SKILL.md`: the skill itself, with YAML frontmatter (`name`, `description`) followed by the prompt. This is what Claude Code loads.
+- `skills/<name>/SKILL.md`: the skill itself, with YAML frontmatter (`name`, `description`) followed by the prompt. This is what agents load.
 - `skills/<name>/README.md`: short usage notes for humans.
+- `skills/<name>/agents/openai.yaml`: Codex settings, such as only running the skill when asked.
 - Keep any helper files next to `SKILL.md` in the same directory.
 
 ## Conventions
